@@ -152,6 +152,53 @@ for (const stripRoute of ['supporters-strip/', 'supporters-strip-v3/']) {
   });
 }
 
+test('supporters-strip-v3 honors the opt-in scale parameter and ignores invalid values', async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 36 });
+  await page.goto('supporters-strip-v3/');
+  const item = page.locator('.supporter-strip-track [data-cycle="primary"] .supporter-strip-item').first();
+  await expect(item).toBeVisible();
+  const baseWidth = (await item.boundingBox()).width;
+  expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe('');
+
+  for (const bad of ['abc', '0.2', '9', '']) {
+    await page.goto(`supporters-strip-v3/?scale=${bad}`);
+    await expect(item).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe('');
+  }
+
+  // 2x ui scale: 760 screen px x 72 screen px is the same 380 x 36 layout box.
+  await page.setViewportSize({ width: 760, height: 72 });
+  await page.goto('supporters-strip-v3/?scale=2');
+  await expect(item).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.style.zoom)).toBe('2');
+  const track = page.locator('.supporter-strip-track');
+  await expect.poll(() => track.evaluate((element) => Boolean(element.getAnimations()[0]))).toBe(true);
+  expect((await item.boundingBox()).width).toBeCloseTo(baseWidth * 2, 0);
+  const motion = await track.evaluate((element) => {
+    const animation = element.getAnimations()[0];
+    animation.pause();
+    const cycle = element.firstElementChild;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;width:1000px;height:1px';
+    document.body.appendChild(probe);
+    const k = probe.getBoundingClientRect().width / 1000;
+    probe.remove();
+    const frames = animation.effect.getKeyframes();
+    const end = new DOMMatrix(frames.at(-1).transform).m41;
+    const holdX = new DOMMatrix(frames[1].transform).m41;
+    animation.currentTime = animation.effect.getTiming().duration * (frames[1].offset + frames[2].offset) / 2;
+    const viewport = element.parentElement.getBoundingClientRect();
+    const thanks = cycle.querySelector('.supporter-strip-thanks-copy').getBoundingClientRect();
+    const result = { k, layoutCycle: cycle.getBoundingClientRect().width / k, end, holdX, thanksCenter: (thanks.left + thanks.right) / 2, center: (viewport.left + viewport.right) / 2, copies: element.children.length, viewportWidth: element.parentElement.clientWidth };
+    animation.play();
+    return result;
+  });
+  expect(motion.end).toBeCloseTo(-motion.layoutCycle, 0);
+  expect(Math.abs(motion.thanksCenter - motion.center)).toBeLessThan(1.5);
+  expect(motion.holdX).toBeLessThan(0);
+  expect(motion.copies).toBeGreaterThanOrEqual(2);
+});
+
 test('v3 supporter strip preserves markup and CSP and fits the compact preview in its stock theme', async ({ page }) => {
   await page.goto('supporters-strip/');
   const oldMarkup = await page.locator('.supporter-strip').evaluate((element) => element.outerHTML);
