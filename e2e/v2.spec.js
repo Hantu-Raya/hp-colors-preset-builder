@@ -287,7 +287,7 @@ test('v2 keeps the wide title row ordered and renders the ranked supporter leade
   const supporterItems = track.locator('.topbar-supporter-sequence').first().locator('.topbar-supporter-item');
   await expect(supporterItems).toHaveCount(STATIC_SUPPORTER_TEXT.length);
   expect(await supporterItems.allTextContents()).toEqual(STATIC_SUPPORTER_TEXT);
-  await expect(supporterItems.filter({ hasText: 'Ko-fi Supporter' })).toHaveCount(2);
+  await expect(supporterItems.filter({ hasText: 'Ko-fi Supporter' })).toHaveCount(supporters.filter(({ displayName }) => displayName === 'Ko-fi Supporter').length);
   const firstItemClasses = await supporterItems.first().locator(':scope > *').evaluateAll((nodes) => (
     nodes.map((node) => node.className)
   ));
